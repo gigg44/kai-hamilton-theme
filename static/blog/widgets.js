@@ -5,8 +5,7 @@
    Must live here, never inline in layouts/index.html: Hugo's html/template escaper
    mangles script bodies (it broke both widgets once already). */
 (function () {
-  var LASTFM_USER = 'G1GG44';
-  var LASTFM_KEY = '361e6548ed532d56e24b22050bbfc7a3';
+  var LISTENBRAINZ_USER = 'gigg44';
   var ANILIST_USER = 'Gigg44';
 
   function esc(s) {
@@ -28,21 +27,24 @@
     el.hidden = false;
   }
 
-  // ---- Last.fm: now playing, else last played ----
-  fetch('https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=' +
-        LASTFM_USER + '&api_key=' + LASTFM_KEY + '&format=json&limit=1')
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      var t = d && d.recenttracks && d.recenttracks.track;
-      t = Array.isArray(t) ? t[0] : t;
+  // ---- ListenBrainz: now playing, else last listen (open API, no key) ----
+  var LB = 'https://api.listenbrainz.org/1/user/' + LISTENBRAINZ_USER;
+  function lbFirst(path) {
+    return fetch(LB + path).then(function (r) { return r.json(); })
+      .then(function (d) { return d.payload.listens[0]; });
+  }
+  lbFirst('/playing-now')
+    .then(function (now) {
+      return now ? { l: now, label: 'Now playing' }
+        : lbFirst('/listens?count=1').then(function (l) { return { l: l, label: 'Last played' }; });
+    })
+    .then(function (x) {
+      var t = x.l && x.l.track_metadata;
       if (!t) return;
-      var nowPlaying = t['@attr'] && t['@attr'].nowplaying;
-      var artist = t.artist && (t.artist['#text'] || t.artist.name);
-      // no suffix here: a track has no episode number to protect, so the whole
-      // "Artist — Track" reads as one truncating unit
-      fill('music', nowPlaying ? 'Now playing' : 'Last played',
-           artist ? artist + ' — ' + t.name : t.name, '',
-           t.url || 'https://www.last.fm/user/' + LASTFM_USER);
+      // no suffix here: "Artist — Track" reads as one truncating unit
+      fill('music', x.label,
+           t.artist_name ? t.artist_name + ' — ' + t.track_name : t.track_name, '',
+           'https://listenbrainz.org/user/' + LISTENBRAINZ_USER + '/');
     })
     .catch(function () {});
 
